@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   # The same job names as gocov-action and gitlab-component (lint +
-  # e2e (<os>)), which gocov's release requires before it auto-merges a
+  # e2e (<platform>)), which gocov's release requires before it auto-merges a
   # bump PR.
   #
   # Jobs that name their runner pin the image, as gocov does, so a new one
@@ -45,12 +45,16 @@ jobs:
         run: pipx run zizmor==1.30.1 --offline --min-severity medium .github/workflows
 
   e2e:
+    name: e2e (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        # Not pinned: these values name the required checks above, and a
-        # renamed check would block every PR.
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        # Named for the platform, not the image. The names are required
+        # checks here and in gocov's release, where a renamed one blocks
+        # every PR; this way a newer image is a one-line change to `os`.
+        include:
+          - { name: linux-amd64, os: ubuntu-26.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
