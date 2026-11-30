@@ -69,7 +69,8 @@ repository it came from.
 
 The audience must equal your gocov server's URL (`https://app.gocov.dev`
 on the hosted service). A `TOKEN` always takes precedence, and a rejected
-OIDC upload logs the reason and does not fail the step. Full details:
+OIDC upload logs the reason and does not fail the step, unless
+[`FAIL_ON_GATE`](#failing-on-the-coverage-gate) is on. Full details:
 [uploading without a token](https://docs.gocov.dev/bitbucket-pipelines/#uploading-without-a-token).
 
 ## Examples
@@ -155,6 +156,11 @@ variable only covers uploads that did not land. When a build's coverage
 arrives in [parts](#parallel-steps), the gate is judged as each part
 arrives and can fail until the last one lands, so set `FAIL_ON_GATE` only
 on a step that uploads after the others.
+
+With `FAIL_ON_GATE` on, a gate that could not be checked is not a pass. A
+refused OIDC upload, which otherwise does not fail the step, then counts
+as an upload that failed, and `FAIL_ON_ERROR` decides whether that fails
+the step or warns.
 
 ### Parallel steps
 
