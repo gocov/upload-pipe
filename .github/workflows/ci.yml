@@ -21,8 +21,11 @@ jobs:
   # The same job names as gocov-action and gitlab-component (lint +
   # e2e (<os>)), which gocov's release requires before it auto-merges a
   # bump PR.
+  #
+  # Jobs that name their runner pin the image, as gocov does, so a new one
+  # arrives in a PR and not under a release.
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck pipe/pipe.sh test/smoke.sh test/e2e.sh scripts/check-pins.sh
@@ -45,6 +48,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Not pinned: these values name the required checks above, and a
+        # renamed check would block every PR.
         os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
