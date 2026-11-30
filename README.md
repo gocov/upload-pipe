@@ -189,6 +189,13 @@ self-hosted server:
               PART: integration
 ```
 
+A step that runs only when its paths change (`condition: changesets:
+includePaths:`) uploads nothing for the commits it skips, and their total
+leaves its part out. List that part under **Carried parts** in the
+repository's gocov settings, and those commits take it from the last upload
+that measured it instead — see
+[Carrying a part forward](https://docs.gocov.dev/parts/#carrying-a-part-forward).
+
 The image is multi-arch (amd64 + arm64), so the pipe also runs on arm
 self-hosted runners. `:0` tracks the latest 0.x release; to pin one, use
 its full version from the [changelog](CHANGELOG.md) as the tag.
