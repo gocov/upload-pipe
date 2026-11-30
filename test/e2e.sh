@@ -6,9 +6,11 @@
 # repo and commit the CLI detected from the Bitbucket environment, the
 # ignore patterns, and the uploader naming exactly the CLI release the
 # Dockerfile pins. Twice: once with a TOKEN and IGNORE, once with no TOKEN
-# and the step's OIDC token in the environment. Offline and secret-free, so
-# it gates the bump PRs a gocov release opens here: the server side of a
-# release is already smoke-tested by gocov's own deploy.
+# and the step's OIDC token in the environment. Then the server answers with
+# a failed coverage gate: with FAIL_ON_GATE=true the pipe exits 3 even under
+# FAIL_ON_ERROR=false, without it the gate is only reported. Offline and
+# secret-free, so it gates the bump PRs a gocov release opens here: the
+# server side of a release is already smoke-tested by gocov's own deploy.
 set -euo pipefail
 
 IMG=${1:?usage: e2e.sh <image>}
@@ -34,11 +36,15 @@ repo=gocov/e2e
 commit=0123456789abcdef0123456789abcdef01234567
 branch=main
 
-# upload <docker run args...>: one upload through the pipe as a Bitbucket
-# step would run it, with the given variables on top of the build
-# environment. Leaves the pipe's output in $out and what reached the fake
-# server in $dir/request.json, removed first so a stale one cannot pass.
+# upload <exit status> <docker run args...>: one upload through the pipe as
+# a Bitbucket step would run it, with the given variables on top of the
+# build environment. The pipe must exit with that status, the CLI must
+# report the fake server's answer and a request must have reached the
+# server. Leaves the pipe's output in $out and the request in
+# $dir/request.json, removed first so a stale one cannot pass.
 upload() {
+  local want_rc=$1 rc=0
+  shift
   rm -f "$dir/request.json"
   out=$(docker run --rm --network host \
     -e FILES=coverage.out -e SERVER="http://127.0.0.1:$port" \
@@ -46,13 +52,18 @@ upload() {
     -e BITBUCKET_REPO_FULL_NAME="$repo" \
     -e BITBUCKET_COMMIT="$commit" \
     -e BITBUCKET_BRANCH="$branch" \
-    "$@" -v "$dir":/work -w /work "$IMG" 2>&1) || {
-    echo "FAIL: the pipe exited non-zero; got:"; printf '%s\n' "$out"; exit 1; }
+    "$@" -v "$dir":/work -w /work "$IMG" 2>&1) || rc=$?
   printf '%s\n' "$out"
-  grep -q 'uploaded: 75.0% (3/4 statements)' <<<"$out" || {
-    echo "FAIL: the CLI did not report the fake server's answer"; exit 1; }
+  [ "$rc" -eq "$want_rc" ] || {
+    echo "FAIL: the pipe exited $rc, want $want_rc"; exit 1; }
+  has 'uploaded: 75.0% (3/4 statements)'
   [ -f "$dir/request.json" ] || {
     echo "FAIL: no request reached the fake server"; exit 1; }
+}
+
+# has <text>: the last upload's output must contain it.
+has() {
+  grep -qF -- "$1" <<<"$out" || { echo "FAIL: the output has no '$1'"; exit 1; }
 }
 
 # check <json object>: compare $dir/request.json with what the upload
@@ -78,14 +89,30 @@ PY
 echo "--- token upload with IGNORE"
 # Commas and a newline in one value: the CLI splits the list and sends one
 # ignore field per pattern.
-upload -e TOKEN=e2e-token -e IGNORE="$(printf 'cmd/preview/**, *_mock.go\ngen/**')"
+upload 0 -e TOKEN=e2e-token -e IGNORE="$(printf 'cmd/preview/**, *_mock.go\ngen/**')"
 check '{"authorization": "Bearer e2e-token", "oidc_token": null,
         "ignore": ["cmd/preview/**", "*_mock.go", "gen/**"]}'
 
 echo "--- OIDC upload: no TOKEN, the step's identity token in the environment"
 # The CLI exits 0 on a refused OIDC upload, so the assertion is the
 # oidc_token field on the wire, with no Authorization header.
-upload -e BITBUCKET_STEP_OIDC_TOKEN=e2e.oidc.token
+upload 0 -e BITBUCKET_STEP_OIDC_TOKEN=e2e.oidc.token
 check '{"authorization": "", "oidc_token": "e2e.oidc.token", "ignore": null}'
 
-echo "e2e passed: $want uploaded through the pipe, by token and by OIDC"
+# The real server's answer when the commit fails its gate. The CLI release
+# baked in may read either key, so both are sent, as the server does.
+gate='{"gate": "failed: total coverage 75.0% is below the minimum 90.0%", "gate_failed": true}'
+
+echo "--- failed gate, FAIL_ON_GATE=true: exit 3, FAIL_ON_ERROR=false or not"
+printf '%s\n' "$gate" >"$dir/response.json"
+upload 3 -e TOKEN=e2e-token -e FAIL_ON_GATE=true -e FAIL_ON_ERROR=false
+has 'gate: failed: total coverage 75.0%'
+has '✖ coverage gate failed'
+check '{"authorization": "Bearer e2e-token"}'
+
+echo "--- failed gate, no FAIL_ON_GATE: reported, the step passes"
+upload 0 -e TOKEN=e2e-token
+has 'gate: failed: total coverage 75.0%'
+rm -f "$dir/response.json"
+
+echo "e2e passed: $want uploaded through the pipe, by token and by OIDC; a failed gate fails the step only with FAIL_ON_GATE"

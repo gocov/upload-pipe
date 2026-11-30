@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
 # Pipe entrypoint: expands the comma-separated globs in $FILES and runs
-# `gocov upload` for each match, with $PART and $IGNORE as its flags. The
-# token and server reach the CLI via $GOCOV_TOKEN and $GOCOV_SERVER (never
-# argv, so they cannot leak through process listings); repo/commit/branch/PR
-# are auto-detected by the CLI from the Bitbucket Pipelines environment. The
-# CLI binary is baked into the image at build time — nothing is downloaded
-# at runtime.
+# `gocov upload` for each match, with $PART and $IGNORE as its flags and
+# $FAIL_ON_GATE=true as -fail-on-gate. The token and server reach the CLI
+# via $GOCOV_TOKEN and $GOCOV_SERVER (never argv, so they cannot leak
+# through process listings); repo/commit/branch/PR are auto-detected by the
+# CLI from the Bitbucket Pipelines environment. The CLI binary is baked into
+# the image at build time — nothing is downloaded at runtime.
 set -eo pipefail
 
 FAIL_ON_ERROR=${FAIL_ON_ERROR:-true}
 
 info() { printf '\033[36mINFO: %s\033[0m\n' "$1"; }
 warn() { printf '\033[33mWARNING: %s\033[0m\n' "$1"; }
+error() { printf '\033[31m✖ %s\033[0m\n' "$1"; }
 
 fail() {
   if [ "$FAIL_ON_ERROR" = "false" ]; then
     warn "$1 (FAIL_ON_ERROR is false, not failing the step)"
     exit 0
   fi
-  printf '\033[31m✖ %s\033[0m\n' "$1"
+  error "$1"
   exit 1
 }
 
@@ -74,11 +75,31 @@ args=()
 # One -ignore carries the whole list: the CLI splits it on commas, and on
 # newlines should a value arrive with them.
 [ -n "${IGNORE:-}" ] && args+=(-ignore "$IGNORE")
+# With -fail-on-gate the CLI exits 3 when the upload landed but the commit
+# failed its coverage gate; without it a failed gate is only printed.
+[ "${FAIL_ON_GATE:-}" = "true" ] && args+=(-fail-on-gate)
 
+# Every file of one step goes to the same part and re-uploading a part
+# replaces it, so gate_failed holds the verdict of the last upload that
+# landed.
 failures=0
+gate_failed=
 for f in "${files[@]}"; do
   info "uploading $f"
-  gocov upload ${args[@]+"${args[@]}"} "$f" || failures=$((failures + 1))
+  rc=0
+  gocov upload ${args[@]+"${args[@]}"} "$f" || rc=$?
+  case $rc in
+    0) gate_failed= ;;
+    3) gate_failed=1 ;;
+    *) failures=$((failures + 1)) ;;
+  esac
 done
+# A failed gate is the verdict FAIL_ON_GATE asked to enforce, not upload
+# plumbing, so it bypasses fail(): FAIL_ON_ERROR=false must not soften it.
+if [ -n "$gate_failed" ]; then
+  [ "$failures" -eq 0 ] || warn "$failures of ${#files[@]} upload(s) failed"
+  error "coverage gate failed (see the gate: line above), failing the step"
+  exit 3
+fi
 [ "$failures" -eq 0 ] || fail "$failures of ${#files[@]} upload(s) failed"
 printf '\033[32m✔ uploaded %d file(s)\033[0m\n' "${#files[@]}"

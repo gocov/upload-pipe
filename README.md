@@ -39,6 +39,7 @@ below show the whole step both ways.
 | IGNORE          | Glob patterns for files to leave out of the report, comma-separated (`cmd/preview/**,*_mock.go`). They add to the repository's own **Ignored files** setting. See [Ignoring files](https://docs.gocov.dev/ignoring-files/). |
 | SERVER          | gocov server URL; override when self-hosting. Default: `https://app.gocov.dev`. |
 | FAIL_ON_ERROR   | Fail the step when the upload fails. Set `false` to only warn. Default: `true` — honest failures; flip this if you'd rather never block CI on coverage upload. |
+| FAIL_ON_GATE    | Fail the step when the upload lands but the commit fails its [coverage gate](https://docs.gocov.dev/coverage-gate/). Without it a failed gate is only reported. Default: `false`. |
 | DEBUG           | Turn on extra debug output. Default: `false`. |
 
 _(*) = required variable._
@@ -134,6 +135,26 @@ Patterns are globs in the `.gitignore` spirit, matched against the paths
 in the report. They are applied on top of the repository's **Ignored
 files** setting, never instead of it. Syntax and details:
 [Ignoring files](https://docs.gocov.dev/ignoring-files/).
+
+### Failing on the coverage gate
+
+Never fail the step over upload plumbing, but always fail it when the
+commit misses its [coverage gate](https://docs.gocov.dev/coverage-gate/):
+
+```yaml
+- pipe: docker://gocov/upload-pipe:0
+  variables:
+    FILES: coverage.out
+    FAIL_ON_GATE: "true"
+    FAIL_ON_ERROR: "false"
+```
+
+The step then fails with exit status 3, after the gate's verdict in the
+log. A failed gate fails the step whatever `FAIL_ON_ERROR` says; that
+variable only covers uploads that did not land. When a build's coverage
+arrives in [parts](#parallel-steps), the gate is judged as each part
+arrives and can fail until the last one lands, so set `FAIL_ON_GATE` only
+on a step that uploads after the others.
 
 ### Parallel steps
 
