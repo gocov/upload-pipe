@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Read and write against the Bitbucket mirror
         env:
