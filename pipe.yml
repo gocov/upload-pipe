@@ -37,5 +37,7 @@ variables:
     default: https://app.gocov.dev
   - name: FAIL_ON_ERROR
     default: "true"
+  - name: FAIL_ON_GATE
+    default: "false"
   - name: DEBUG
     default: "false"

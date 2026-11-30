@@ -7,6 +7,11 @@ the Authorization header and every multipart field — to <out>/request.json,
 so the test can assert on what the pinned CLI actually sent. Each request
 overwrites the file, so a test reads it after every upload it makes.
 
+A test chooses the answer by writing a JSON object to <out>/response.json:
+its keys are merged over the default success response, read afresh on
+every request (e.g. {"gate": "failed: ...", "gate_failed": true}). Without
+the file the default is sent as is.
+
     fake_server.py <port> <out-dir>
 """
 import email.parser
@@ -40,8 +45,13 @@ class Handler(BaseHTTPRequestHandler):
         with open(os.path.join(out, "request.json"), "w") as f:
             json.dump({"authorization": self.headers.get("Authorization", ""),
                        "fields": fields}, f, indent=2)
-        resp = json.dumps({"id": 1, "total_pct": 75.0, "covered_stmts": 3,
-                           "total_stmts": 4, "build_status": "posted"}).encode()
+        resp = {"id": 1, "total_pct": 75.0, "covered_stmts": 3,
+                "total_stmts": 4, "build_status": "posted"}
+        override = os.path.join(out, "response.json")
+        if os.path.exists(override):
+            with open(override) as f:
+                resp.update(json.load(f))
+        resp = json.dumps(resp).encode()
         self.send_response(201)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(resp)))
