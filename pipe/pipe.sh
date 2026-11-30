@@ -32,7 +32,8 @@ fail() {
 # environment and the server verifies. Leave GOCOV_TOKEN unset so the CLI
 # takes that path; the upload is otherwise normal and honours FAIL_ON_ERROR
 # (the CLI exits 0 on a clean OIDC refusal, so a non-zero exit is a real
-# error worth surfacing).
+# error worth surfacing; under -fail-on-gate it exits 4 on that refusal,
+# the gate having gone unchecked, which is then an upload that failed).
 if [ -z "${TOKEN:-}" ]; then
   if [ -n "${BITBUCKET_STEP_OIDC_TOKEN:-}" ]; then
     info "no token — uploading via OIDC, verified by the server"
@@ -81,7 +82,7 @@ args=()
 
 # Every file of one step goes to the same part and re-uploading a part
 # replaces it, so gate_failed holds the verdict of the last upload that
-# landed.
+# landed. One that did not land leaves it alone.
 failures=0
 gate_failed=
 for f in "${files[@]}"; do
