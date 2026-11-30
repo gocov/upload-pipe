@@ -42,12 +42,16 @@ branch=main
 # report the fake server's answer and a request must have reached the
 # server. Leaves the pipe's output in $out and the request in
 # $dir/request.json, removed first so a stale one cannot pass.
+#
+# The pipe's container reaches the fake server as host.docker.internal,
+# over Docker's bridge. Not --network host: Bitbucket's own runners refuse
+# it, their Docker daemon running with user namespaces.
 upload() {
   local want_rc=$1 rc=0
   shift
   rm -f "$dir/request.json"
-  out=$(docker run --rm --network host \
-    -e FILES=coverage.out -e SERVER="http://127.0.0.1:$port" \
+  out=$(docker run --rm --add-host host.docker.internal:host-gateway \
+    -e FILES=coverage.out -e SERVER="http://host.docker.internal:$port" \
     -e BITBUCKET_BUILD_NUMBER=1 \
     -e BITBUCKET_REPO_FULL_NAME="$repo" \
     -e BITBUCKET_COMMIT="$commit" \

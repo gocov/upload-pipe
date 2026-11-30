@@ -47,7 +47,8 @@ pipelines:
           # The same test the GitHub mirror gates merges on, here on the
           # runners the pipe is made for: the pipe uploads to a fake server
           # in this step and the test checks what the baked CLI sent. The
-          # pipe's container reaches that server over the host network.
+          # pipe's container reaches that server as host.docker.internal:
+          # `docker run --network host` is refused here.
           - bash test/e2e.sh gocov/upload-pipe:ci
           # Dogfood with the image just built, not the published pipe —
           # `pipe: docker://gocov/upload-pipe:0` would exercise the previous
