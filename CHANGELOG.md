@@ -3,6 +3,8 @@
 ## 0.41.0
 
 - Bake gocov CLI v0.39.0 (was v0.38.0).
+- Add the FAIL_ON_GATE variable: fail the step, with exit status 3, when
+  the commit fails its coverage gate, whatever FAIL_ON_ERROR says.
 
 ## 0.40.0
 
