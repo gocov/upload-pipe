@@ -1,7 +1,8 @@
-# CI for the pipe itself: shellcheck, an amd64 image build and offline
-# smoke tests, then a real dogfood upload of the selftest profile to the
-# hosted service — through the step's OIDC identity token, so no secret is
-# involved and forks simply get a clean refusal.
+# CI for the pipe itself: shellcheck, an amd64 image build, offline smoke
+# tests and an end-to-end upload to a fake server, then a real dogfood
+# upload of the selftest profile to the hosted service — through the step's
+# OIDC identity token, so no secret is involved and forks simply get a
+# clean refusal.
 #
 # The multi-arch (amd64 + arm64) release build is NOT here: Bitbucket
 # Cloud runners disallow --privileged/QEMU, so buildx multi-arch builds
@@ -16,7 +17,7 @@ pipelines:
         name: Lint
         image: koalaman/shellcheck-alpine:stable
         script:
-          - shellcheck pipe/pipe.sh test/smoke.sh scripts/check-pins.sh
+          - shellcheck pipe/pipe.sh test/smoke.sh test/e2e.sh scripts/check-pins.sh
     # Its own step rather than a line in Lint: that image is busybox and
     # has no bash. Cheap, and it fails before the image build.
     - step:
@@ -43,6 +44,11 @@ pipelines:
           # it. Informational (the <20MB goal is non-blocking).
           - docker image inspect -f 'image size {{.Size}} bytes' gocov/upload-pipe:ci
           - bash test/smoke.sh gocov/upload-pipe:ci
+          # The same test the GitHub mirror gates merges on, here on the
+          # runners the pipe is made for: the pipe uploads to a fake server
+          # in this step and the test checks what the baked CLI sent. The
+          # pipe's container reaches that server over the host network.
+          - bash test/e2e.sh gocov/upload-pipe:ci
           # Dogfood with the image just built, not the published pipe —
           # `pipe: docker://gocov/upload-pipe:0` would exercise the previous
           # release, not this commit. The BITBUCKET_* variables carry the
@@ -55,5 +61,10 @@ pipelines:
       - step:
           name: Check release tag matches pipe.yml
           script:
-            - grep -qx "image: gocov/upload-pipe:${BITBUCKET_TAG}" pipe.yml || { echo "pipe.yml image is not gocov/upload-pipe:${BITBUCKET_TAG}"; exit 1; }
+            # Folded, not a plain line: the ": " inside the command would
+            # make the entry a YAML mapping, and Bitbucket then refuses the
+            # whole file for a tag push.
+            - >-
+              grep -qx "image: gocov/upload-pipe:${BITBUCKET_TAG}" pipe.yml ||
+              { echo "pipe.yml image is not gocov/upload-pipe:${BITBUCKET_TAG}"; exit 1; }
             - echo "tag ok — the GitHub mirror's release workflow pushes the image"
