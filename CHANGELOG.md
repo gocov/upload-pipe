@@ -3,6 +3,9 @@
 ## 0.42.0
 
 - Bake gocov CLI v0.40.0 (was v0.39.0).
+- With FAIL_ON_GATE on, an OIDC upload the server refuses now counts as an
+  upload that failed, where it passed: its gate went unchecked.
+  FAIL_ON_ERROR decides whether that fails the step or warns.
 
 ## 0.41.0
 
