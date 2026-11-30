@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Pipe entrypoint: expands the comma-separated globs in $FILES and runs
-# `gocov upload` for each match, with $PART and $IGNORE as its flags and
-# $FAIL_ON_GATE=true as -fail-on-gate. The token and server reach the CLI
+# Pipe entrypoint: expands the comma-separated globs in $FILES and uploads
+# every match as one report with `gocov upload`, with $PART and $IGNORE as
+# its flags and $FAIL_ON_GATE=true as -fail-on-gate. A CLI from v0.42.0 on
+# sends several files in one upload, which the server merges; an older one
+# takes one file per run, so the pipe then runs it once per file and warns
+# that only the last one counts. The token and server reach the CLI
 # via $GOCOV_TOKEN and $GOCOV_SERVER (never argv, so they cannot leak
 # through process listings); repo/commit/branch/PR are auto-detected by the
 # CLI from the Bitbucket Pipelines environment. The CLI binary is baked into
@@ -80,6 +83,41 @@ args=()
 # failed its coverage gate; without it a failed gate is only printed.
 [ "${FAIL_ON_GATE:-}" = "true" ] && args+=(-fail-on-gate)
 
+# cli_takes_several_files <`gocov version` output>: whether that CLI sends
+# several files as one upload, which it does from v0.42.0 on. It prints
+# "gocov vX.Y.Z"; anything else (a development build prints "gocov dev")
+# counts as new, since only a release can predate v0.42.0.
+cli_takes_several_files() {
+  [[ $1 =~ ^gocov\ v([0-9]+)\.([0-9]+)\.[0-9]+$ ]] || return 0
+  [ "${BASH_REMATCH[1]}" -gt 0 ] || [ "${BASH_REMATCH[2]}" -ge 42 ]
+}
+
+# A failed gate is the verdict FAIL_ON_GATE asked to enforce, not upload
+# plumbing, so it bypasses fail(): FAIL_ON_ERROR=false must not soften it.
+gate_failed_exit() {
+  error "coverage gate failed (see the gate: line above), failing the step"
+  exit 3
+}
+
+cli=$(gocov version 2>/dev/null) || true
+if [ ${#files[@]} -gt 1 ] && cli_takes_several_files "$cli"; then
+  # One request for every file: the server merges them into one report, a
+  # line any of them covers being covered, and the CLI has one exit status
+  # for it.
+  info "uploading ${#files[@]} files as one report: ${files[*]}"
+  rc=0
+  gocov upload ${args[@]+"${args[@]}"} "${files[@]}" || rc=$?
+  case $rc in
+    0) ;;
+    3) gate_failed_exit ;;
+    *) fail "the upload of ${#files[@]} files failed" ;;
+  esac
+  printf '\033[32m✔ uploaded %d file(s)\033[0m\n' "${#files[@]}"
+  exit 0
+fi
+[ ${#files[@]} -le 1 ] ||
+  warn "this pipe's gocov CLI (${cli:-version unknown}) uploads one file at a time, and the files of one step replace one another, so only the last one (${files[-1]}) counts. Use a pipe release that bakes gocov v0.42.0 or newer, or upload each file in its own pipe step with its own PART."
+
 # Every file of one step goes to the same part and re-uploading a part
 # replaces it, so gate_failed holds the verdict of the last upload that
 # landed. One that did not land leaves it alone.
@@ -95,12 +133,9 @@ for f in "${files[@]}"; do
     *) failures=$((failures + 1)) ;;
   esac
 done
-# A failed gate is the verdict FAIL_ON_GATE asked to enforce, not upload
-# plumbing, so it bypasses fail(): FAIL_ON_ERROR=false must not soften it.
 if [ -n "$gate_failed" ]; then
   [ "$failures" -eq 0 ] || warn "$failures of ${#files[@]} upload(s) failed"
-  error "coverage gate failed (see the gate: line above), failing the step"
-  exit 3
+  gate_failed_exit
 fi
 [ "$failures" -eq 0 ] || fail "$failures of ${#files[@]} upload(s) failed"
 printf '\033[32m✔ uploaded %d file(s)\033[0m\n' "${#files[@]}"

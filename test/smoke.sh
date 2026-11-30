@@ -40,14 +40,16 @@ t "no matching files fails"
 out=$(docker run --rm -e FILES='nope-*.out' -e TOKEN=dummy "$IMG" 2>&1) && { echo "expected exit 1"; exit 1; }
 expect_contains "$out" "no coverage files matched"
 
+# The two files go up one by one or as one upload, as the baked CLI's
+# version decides (pipe.sh), so the expectations fit either.
 t "glob expansion finds files (upload fails on the dummy token, not on matching)"
 printf 'mode: atomic\n' >"$dir/a.out"
 printf 'mode: atomic\n' >"$dir/b.out"
 out=$(docker run --rm -e FILES='*.out' -e TOKEN=dummy -e SERVER=http://localhost:9 \
   -v "$dir":/work -w /work "$IMG" 2>&1) && { echo "expected exit 1"; exit 1; }
-expect_contains "$out" "uploading a.out"
-expect_contains "$out" "uploading b.out"
-expect_contains "$out" "2 of 2 upload(s) failed"
+expect_contains "$out" "uploading.* a.out"
+expect_contains "$out" "uploading.* b.out"
+expect_contains "$out" "upload.* failed"
 
 t "OIDC token present, no TOKEN: attempts the upload, never demands a token"
 # With an OIDC identity token in the env and no TOKEN, the pipe must take the
@@ -58,7 +60,7 @@ t "OIDC token present, no TOKEN: attempts the upload, never demands a token"
 # wire in test/e2e.sh, against its fake server.
 out=$(docker run --rm -e FILES='*.out' -e BITBUCKET_STEP_OIDC_TOKEN=dummy.jwt.token \
   -e FAIL_ON_ERROR=false -e SERVER=http://localhost:9 -v "$dir":/work -w /work "$IMG" 2>&1)
-expect_contains "$out" "uploading a.out"
+expect_contains "$out" "uploading.* a.out"
 expect_contains "$out" "uploading via OIDC"
 if grep -q "TOKEN is required" <<<"$out"; then
   echo "FAIL: demanded a token despite an OIDC token being present; got:"
