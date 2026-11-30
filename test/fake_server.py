@@ -12,6 +12,9 @@ its keys are merged over the default success response, read afresh on
 every request (e.g. {"gate": "failed: ...", "gate_failed": true}). Without
 the file the default is sent as is.
 
+Listens on every interface, not only loopback: the pipe under test runs in
+a container and comes in over Docker's bridge.
+
     fake_server.py <port> <out-dir>
 """
 import email.parser
@@ -62,4 +65,4 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+HTTPServer(("", port), Handler).serve_forever()
