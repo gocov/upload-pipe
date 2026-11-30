@@ -30,6 +30,31 @@ jobs:
       - uses: actions/checkout@v7
       - run: shellcheck pipe/pipe.sh test/smoke.sh test/e2e.sh scripts/check-pins.sh
       - run: bash scripts/check-pins.sh
+      - name: Parse the Bitbucket pipeline
+        # Bitbucket refuses the whole file when a script entry is not a
+        # command string: one with ": " in it, unquoted, is a YAML mapping.
+        # No pipeline runs then, and nothing on this side shows it.
+        run: |
+          python3 - <<'PY'
+          import yaml
+
+          def steps(node):
+              if isinstance(node, dict):
+                  if "script" in node:
+                      yield node
+                  for value in node.values():
+                      yield from steps(value)
+              elif isinstance(node, list):
+                  for value in node:
+                      yield from steps(value)
+
+          bad = [(step.get("name"), i)
+                 for step in steps(yaml.safe_load(open("bitbucket-pipelines.yml")))
+                 for i, command in enumerate(step["script"])
+                 if not (isinstance(command, str) or isinstance(command, dict) and "pipe" in command)]
+          assert not bad, f"script entries that are not commands: {bad}"
+          print("bitbucket-pipelines.yml: every script entry is a command")
+          PY
       # The workflows themselves, as in gocov: actionlint for mistakes
       # (shellcheck on every run: block, warnings and up), zizmor for
       # security problems, failing on medium and up (.github/zizmor.yml).
