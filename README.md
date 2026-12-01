@@ -33,7 +33,7 @@ below show the whole step both ways.
 
 | Variable        | Usage |
 |-----------------|-------|
-| FILES (*)       | Coverage file(s) to upload. Comma-separated, globs allowed (`coverage.out`, `cover/*.out`). |
+| FILES (*)       | Coverage file(s) to upload. Comma-separated, globs allowed (`coverage.out`, `cover/*.out`). Several files go up as one upload and the server merges them into one report: a line any of them covers is covered. They must share a format; upload reports of different formats from separate pipe steps, each with its own `PART`. |
 | TOKEN           | gocov upload token, from a [secured variable](https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/). Leave it unset when the step uploads via [OIDC](#uploading-without-a-token). |
 | PART            | Label for this upload when a build's coverage is split across parallel steps; the server merges the parts for the same commit. See [parts](https://docs.gocov.dev/parts/). |
 | IGNORE          | Glob patterns for files to leave out of the report, comma-separated (`cmd/preview/**,*_mock.go`). They add to the repository's own **Ignored files** setting. See [Ignoring files](https://docs.gocov.dev/ignoring-files/). |
