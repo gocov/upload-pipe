@@ -2,7 +2,7 @@
 # Two versions live in this repo and they are not the same number:
 #
 #   the pipe's own version   0.3.0   — pipe.yml's image tag, the git tag,
-#                                      the top CHANGELOG heading
+#                                      the newest CHANGELOG version
 #   the baked CLI version    v0.12.0 — Dockerfile's GOCOV_VERSION, fetched
 #                                      and verified at image build time
 #
@@ -52,14 +52,16 @@ if [ "$(echo "$cli" | wc -l | tr -d ' ')" -ne 1 ]; then
   fail "Dockerfile declares GOCOV_VERSION more than once:" "$cli"
 fi
 
-# The newest changelog entry states the CLI it bakes in the phrase the
+# The newest `## X.Y.Z` entry states the CLI it bakes in the phrase the
 # entries use — "Bake gocov CLI v0.12.0 (was v0.11.0)" — which is the
 # claim users read. Only the first "gocov CLI vX" on a line is matched,
 # not the version it replaces, which is supposed to differ. An entry that
 # changes nothing about the CLI need not say anything — 0.1.1 did not — so
-# silence is fine and a contradiction is not. The same check runs in
-# gocov-action and gitlab-component.
-entry=$(awk '/^## /{n++} n==1' CHANGELOG.md)
+# silence is fine and a contradiction is not. Lines waiting under
+# `## Unreleased` are not an entry yet and are not read: the next bump PR
+# moves them under its version, after the line that names the CLI. The
+# same check runs in gocov-action, gitlab-component and circleci-orb.
+entry=$(awk '/^## /{f = /^## [0-9]/; n += f} f && n==1' CHANGELOG.md)
 baked=$(echo "$entry" | sed -n 's/.*gocov CLI \(v[0-9][0-9.]*[0-9]\).*/\1/p' | head -1)
 if [ -n "$baked" ] && [ "$baked" != "$cli" ]; then
   fail "the Dockerfile bakes a different CLI than the changelog claims." \
