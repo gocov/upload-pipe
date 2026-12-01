@@ -3,6 +3,11 @@
 ## 0.44.0
 
 - Bake gocov CLI v0.42.0 (was v0.41.0).
+- Several files in FILES are now one upload, merged into one report: a
+  line any of them covers is covered. Each used to be its own upload,
+  replacing the one before, so only the last file counted. The files must
+  share a format; reports of different formats are separate pipe steps,
+  each with its own PART.
 
 ## 0.43.0
 
