@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.44.0
+
+- Bake gocov CLI v0.42.0 (was v0.41.0).
+
 ## 0.43.0
 
 - Bake gocov CLI v0.41.0 (was v0.40.0).
