@@ -189,8 +189,10 @@ else
   has 'uploading second.out'
   has 'uploading coverage.out'
   requests 2
-  # The first request carried second.out, the last coverage.out.
-  head -1 "$dir/requests.jsonl" | grep -qF 'example.com/m/b.go' || {
+  # The first request carried second.out, the last coverage.out. Not
+  # `head | grep -q`: under pipefail, grep quitting at the first match can
+  # fail the pipe with head's SIGPIPE (ShellCheck SC2337).
+  grep -qF 'example.com/m/b.go' <<<"$(head -1 "$dir/requests.jsonl")" || {
     echo "FAIL: the first request did not carry second.out"; exit 1; }
   check '{"profiles": null}'
 fi
