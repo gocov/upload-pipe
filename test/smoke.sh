@@ -68,4 +68,22 @@ if grep -q "TOKEN is required" <<<"$out"; then
   exit 1
 fi
 
+# Whether the baked CLI warns that it has no upload-tests command or the
+# test-results upload fails on the unreachable server, it is a warning, and
+# the step leaves with the coverage upload's status.
+t "TEST_RESULTS never changes the status: 0 under FAIL_ON_ERROR=false"
+printf '<testsuite><testcase name="TestA"/></testsuite>\n' >"$dir/junit.xml"
+out=$(docker run --rm -e FILES='*.out' -e TOKEN=dummy -e TEST_RESULTS='*.xml' \
+  -e FAIL_ON_ERROR=false -e SERVER=http://localhost:9 -v "$dir":/work -w /work "$IMG" 2>&1) ||
+  { echo "expected exit 0; got:"; printf '%s\n' "$out"; exit 1; }
+expect_contains "$out" "WARNING: .*test.results"
+
+t "TEST_RESULTS never changes the status: still 1 from the failed coverage upload"
+rc=0
+out=$(docker run --rm -e FILES='*.out' -e TOKEN=dummy -e TEST_RESULTS='*.xml' \
+  -e SERVER=http://localhost:9 -v "$dir":/work -w /work "$IMG" 2>&1) || rc=$?
+[ "$rc" -eq 1 ] || { echo "expected exit 1, got $rc; output:"; printf '%s\n' "$out"; exit 1; }
+expect_contains "$out" "upload.* failed"
+expect_contains "$out" "WARNING: .*test.results"
+
 echo "smoke tests passed"

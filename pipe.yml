@@ -33,6 +33,8 @@ variables:
     default: ""
   - name: IGNORE
     default: ""
+  - name: TEST_RESULTS
+    default: ""
   - name: SERVER
     default: https://app.gocov.dev
   - name: FAIL_ON_ERROR

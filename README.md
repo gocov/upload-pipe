@@ -37,6 +37,7 @@ below show the whole step both ways.
 | TOKEN           | gocov upload token, from a [secured variable](https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/). Leave it unset when the step uploads via [OIDC](#uploading-without-a-token). |
 | PART            | Label for this upload when a build's coverage is split across parallel steps; the server merges the parts for the same commit. See [parts](https://docs.gocov.dev/parts/). |
 | IGNORE          | Glob patterns for files to leave out of the report, comma-separated (`cmd/preview/**,*_mock.go`). They add to the repository's own **Ignored files** setting. See [Ignoring files](https://docs.gocov.dev/ignoring-files/). |
+| TEST_RESULTS    | JUnit XML report(s) to upload after the coverage, for the slowest tests on the repository's page. Comma-separated, globs allowed (`test-results/*.xml`). They never fail the step; see [Uploading test results](#uploading-test-results). |
 | SERVER          | gocov server URL; override when self-hosting. Default: `https://app.gocov.dev`. |
 | FAIL_ON_ERROR   | Fail the step when the upload fails. Set `false` to only warn. Default: `true` — honest failures; flip this if you'd rather never block CI on coverage upload. |
 | FAIL_ON_GATE    | Fail the step when the upload lands but the commit fails its [coverage gate](https://docs.gocov.dev/coverage-gate/). Without it a failed gate is only reported. Default: `false`. |
@@ -161,6 +162,32 @@ With `FAIL_ON_GATE` on, a gate that could not be checked is not a pass. A
 refused OIDC upload, which otherwise does not fail the step, then counts
 as an upload that failed, and `FAIL_ON_ERROR` decides whether that fails
 the step or warns.
+
+### Uploading test results
+
+Name the JUnit XML reports your tests write in `TEST_RESULTS`, and the
+repository's gocov page lists the slowest tests of each branch:
+
+```yaml
+- step:
+    oidc:
+      audiences:
+        - https://app.gocov.dev   # your gocov server URL
+    script:
+      - go install gotest.tools/gotestsum@latest
+      - gotestsum --junitfile junit.xml -- -covermode=atomic -coverprofile=coverage.out ./...
+      - pipe: docker://gocov/upload-pipe:0
+        variables:
+          FILES: coverage.out
+          TEST_RESULTS: junit.xml
+```
+
+They go up after the coverage, also when its upload or its gate failed,
+with the same token or OIDC token and the same `PART`. Test results never
+fail the step: a report that is missing or an upload that does not land
+is a warning, whatever `FAIL_ON_ERROR` says, and the step passes or fails
+exactly as it would without them. How other test runners write JUnit XML,
+and what the page shows: [Slowest tests](https://docs.gocov.dev/test-results/).
 
 ### Parallel steps
 
