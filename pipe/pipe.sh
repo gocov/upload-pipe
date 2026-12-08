@@ -9,6 +9,10 @@
 # through process listings); repo/commit/branch/PR are auto-detected by the
 # CLI from the Bitbucket Pipelines environment. The CLI binary is baked into
 # the image at build time — nothing is downloaded at runtime.
+#
+# The JUnit XML reports $TEST_RESULTS names go up after the coverage with
+# `gocov upload-tests`, and never change the exit status (see
+# upload_test_results).
 set -eo pipefail
 
 FAIL_ON_ERROR=${FAIL_ON_ERROR:-true}
@@ -57,21 +61,63 @@ export GOCOV_SERVER="${SERVER:-https://app.gocov.dev}"
 shopt -s nullglob
 shopt -s globstar 2>/dev/null || true
 
-files=()
-IFS=',' read -ra patterns <<<"$FILES"
-for pat in "${patterns[@]}"; do
-  # trim surrounding whitespace
-  pat="${pat#"${pat%%[![:space:]]*}"}"
-  pat="${pat%"${pat##*[![:space:]]}"}"
-  [ -n "$pat" ] || continue
-  # shellcheck disable=SC2206 # unquoted on purpose: glob expansion
-  matched=($pat)
-  if [ ${#matched[@]} -eq 0 ]; then
-    warn "no files match '$pat'"
-    continue
+# expand_globs <what> <comma-separated globs>: every file the globs match,
+# in order, into the array `matches`. Each glob is trimmed of surrounding
+# whitespace, and one that matches nothing is warned about as "no <what>
+# match '<glob>'". FILES and TEST_RESULTS share it.
+expand_globs() {
+  local pat
+  local -a patterns matched
+  matches=()
+  IFS=',' read -ra patterns <<<"$2"
+  for pat in "${patterns[@]}"; do
+    # trim surrounding whitespace
+    pat="${pat#"${pat%%[![:space:]]*}"}"
+    pat="${pat%"${pat##*[![:space:]]}"}"
+    [ -n "$pat" ] || continue
+    # shellcheck disable=SC2206 # unquoted on purpose: glob expansion
+    matched=($pat)
+    if [ ${#matched[@]} -eq 0 ]; then
+      warn "no $1 match '$pat'"
+      continue
+    fi
+    matches+=("${matched[@]}")
+  done
+}
+
+cli=$(gocov version 2>/dev/null) || true
+
+# upload_test_results: sends the JUnit reports TEST_RESULTS names with one
+# `gocov upload-tests`, with the same credentials and PART. It is the EXIT
+# trap, installed after the TOKEN and FILES checks, so the reports go up
+# once the coverage upload is over, whatever came of it. Test results only
+# ever warn, whatever FAIL_ON_ERROR says: bash keeps the pipe's exit status
+# through the trap unless it exits or, under set -e, fails, so nothing here
+# does either.
+upload_test_results() {
+  local -a flags=()
+  [ -n "${TEST_RESULTS:-}" ] || return 0
+  # A CLI from before the command exits 1 on it, a usage error; one that
+  # has it prints the command's help and exits 0.
+  if ! gocov upload-tests -h >/dev/null 2>&1; then
+    warn "this pipe's gocov CLI (${cli:-version unknown}) has no upload-tests command, so the test results were not uploaded: use a newer pipe release"
+    return 0
   fi
-  files+=("${matched[@]}")
-done
+  expand_globs "test-results files" "$TEST_RESULTS"
+  if [ ${#matches[@]} -eq 0 ]; then
+    warn "no test results matched: $TEST_RESULTS"
+    return 0
+  fi
+  [ -z "${PART:-}" ] || flags+=(-part "$PART")
+  info "uploading test results: ${matches[*]}"
+  gocov upload-tests ${flags[@]+"${flags[@]}"} "${matches[@]}" ||
+    warn "the test-results upload failed (see above); test results never fail the step"
+  return 0
+}
+trap upload_test_results EXIT
+
+expand_globs files "$FILES"
+files=("${matches[@]}")
 [ ${#files[@]} -gt 0 ] || fail "no coverage files matched: $FILES"
 
 args=()
@@ -99,7 +145,6 @@ gate_failed_exit() {
   exit 3
 }
 
-cli=$(gocov version 2>/dev/null) || true
 if [ ${#files[@]} -gt 1 ] && cli_takes_several_files "$cli"; then
   # One request for every file: the server merges them into one report, a
   # line any of them covers being covered, and the CLI has one exit status

@@ -3,6 +3,13 @@
 Changes merged since the last release wait under `## Unreleased`; the
 next release moves them under its version.
 
+## Unreleased
+
+- Add the TEST_RESULTS variable: JUnit XML reports, comma-separated globs,
+  uploaded after the coverage, whatever came of it, for the slowest tests
+  on the repository's page. Test results never fail the step: every
+  problem with them is a warning, whatever FAIL_ON_ERROR says.
+
 ## 0.46.0
 
 - Bake gocov CLI v0.44.0 (was v0.43.0).
