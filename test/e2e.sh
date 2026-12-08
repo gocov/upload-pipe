@@ -275,21 +275,17 @@ else
   test_results 0
 fi
 
-echo "--- TEST_RESULTS refused by the server: a warning, the step passes, upload-tests $tests"
-# FAIL_ON_ERROR is left at its default, true: it does not cover test results.
-printf '500\n' >"$dir/test-results-status"
-upload 0 -e TOKEN=e2e-token -e TEST_RESULTS='junit/*.xml'
-rm -f "$dir/test-results-status"
+# A CLI without the command never reaches the server, so this case is for
+# one that has it.
 if [ "$tests" = supported ]; then
+  echo "--- TEST_RESULTS refused by the server: a warning, the step passes"
+  # FAIL_ON_ERROR is left at its default, true: it does not cover test results.
+  printf '500\n' >"$dir/test-results-status"
+  upload 0 -e TOKEN=e2e-token -e TEST_RESULTS='junit/*.xml'
+  rm -f "$dir/test-results-status"
   has 'the fake server refuses these test results'
   has "$refused"
   test_results 1
-else
-  has "$no_command"
-  test_results 0
-fi
-
-if [ "$tests" = supported ]; then
   tests="the test results went up after the coverage upload, a failed gate or a refused test-results upload leaving the step's status as it was"
 else
   tests="a CLI without upload-tests left the test results out with a warning"

@@ -10,12 +10,9 @@
 # CLI from the Bitbucket Pipelines environment. The CLI binary is baked into
 # the image at build time — nothing is downloaded at runtime.
 #
-# With $TEST_RESULTS set (JUnit XML reports, comma-separated globs as in
-# $FILES), an EXIT trap then uploads every match with `gocov upload-tests`,
-# with the same credentials, server and $PART, whatever came of the
-# coverage upload. Test results never change the step's exit status: every
-# problem with them, a CLI that has no upload-tests command among them, is
-# a warning.
+# The JUnit XML reports $TEST_RESULTS names go up after the coverage with
+# `gocov upload-tests`, and never change the exit status (see
+# upload_test_results).
 set -eo pipefail
 
 FAIL_ON_ERROR=${FAIL_ON_ERROR:-true}
@@ -67,8 +64,7 @@ shopt -s globstar 2>/dev/null || true
 # expand_globs <what> <comma-separated globs>: every file the globs match,
 # in order, into the array `matches`. Each glob is trimmed of surrounding
 # whitespace, and one that matches nothing is warned about as "no <what>
-# match '<glob>'". FILES and TEST_RESULTS share it, and the EXIT trap below
-# calls it, so nothing in it may fail under set -e.
+# match '<glob>'". FILES and TEST_RESULTS share it.
 expand_globs() {
   local pat
   local -a patterns matched
@@ -89,23 +85,21 @@ expand_globs() {
   done
 }
 
-# upload_test_results: sends the JUnit reports TEST_RESULTS names with
-# `gocov upload-tests`. It is the EXIT trap, so they go up once the coverage
-# upload is over, whatever came of it: a failed upload or gate is when they
-# matter most. Installed only here, after the TOKEN and FILES checks, so a
-# step that could not even start its coverage upload sends nothing. Bash
-# leaves with the status the pipe was exiting with unless the trap exits or,
-# under set -e, a command in it fails (its own return status included), so
-# nothing here calls exit or fail() and every status is handled: test
-# results only ever warn, whatever FAIL_ON_ERROR says.
+cli=$(gocov version 2>/dev/null) || true
+
+# upload_test_results: sends the JUnit reports TEST_RESULTS names with one
+# `gocov upload-tests`, with the same credentials and PART. It is the EXIT
+# trap, installed after the TOKEN and FILES checks, so the reports go up
+# once the coverage upload is over, whatever came of it. Test results only
+# ever warn, whatever FAIL_ON_ERROR says: bash keeps the pipe's exit status
+# through the trap unless it exits or, under set -e, fails, so nothing here
+# does either.
 upload_test_results() {
-  local cli rc=0
   local -a flags=()
   [ -n "${TEST_RESULTS:-}" ] || return 0
   # A CLI from before the command exits 1 on it, a usage error; one that
   # has it prints the command's help and exits 0.
   if ! gocov upload-tests -h >/dev/null 2>&1; then
-    cli=$(gocov version 2>/dev/null) || true
     warn "this pipe's gocov CLI (${cli:-version unknown}) has no upload-tests command, so the test results were not uploaded: use a newer pipe release"
     return 0
   fi
@@ -114,14 +108,10 @@ upload_test_results() {
     warn "no test results matched: $TEST_RESULTS"
     return 0
   fi
-  if [ -n "${PART:-}" ]; then
-    flags+=(-part "$PART")
-  fi
+  [ -z "${PART:-}" ] || flags+=(-part "$PART")
   info "uploading test results: ${matches[*]}"
-  gocov upload-tests ${flags[@]+"${flags[@]}"} "${matches[@]}" || rc=$?
-  if [ "$rc" -ne 0 ]; then
+  gocov upload-tests ${flags[@]+"${flags[@]}"} "${matches[@]}" ||
     warn "the test-results upload failed (see above); test results never fail the step"
-  fi
   return 0
 }
 trap upload_test_results EXIT
@@ -155,7 +145,6 @@ gate_failed_exit() {
   exit 3
 }
 
-cli=$(gocov version 2>/dev/null) || true
 if [ ${#files[@]} -gt 1 ] && cli_takes_several_files "$cli"; then
   # One request for every file: the server merges them into one report, a
   # line any of them covers being covered, and the CLI has one exit status
