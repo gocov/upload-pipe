@@ -3,6 +3,10 @@
 Changes merged since the last release wait under `## Unreleased`; the
 next release moves them under its version.
 
+## 0.48.0
+
+- Bake gocov CLI v0.45.1 (was v0.45.0).
+
 ## 0.47.0
 
 - Bake gocov CLI v0.45.0 (was v0.44.0).
